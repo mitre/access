@@ -1,5 +1,6 @@
 <script>
 import { b64DecodeUnicode } from "@/utils/utils";
+import { toast as bulmaToast } from "bulma-toast";
     export default {
       inject: ["$api"],
       data() {
@@ -185,6 +186,10 @@ import { b64DecodeUnicode } from "@/utils/utils";
             this.refreshAgents();
             this.toast('Executed ability', true);
           } catch (error) {
+            bulmaToast({
+              message: document.createTextNode(error.response?.data?.error || 'There was an error executing the ability'),
+              type: 'is-danger', position: 'bottom-right', dismissible: true, pauseOnHover: true, duration: 3000
+            });
             console.error(error);
           }
         },

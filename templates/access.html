@@ -412,6 +412,7 @@
                     this.refreshAgents();
                     toast('Executed ability', true);
                 }).catch((error) => {
+                    toast('There was an error executing the ability', false);
                     console.error(error);
                 })
             }

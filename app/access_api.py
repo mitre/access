@@ -27,7 +27,9 @@ class AccessApi:
 
     async def exploit(self, request):
         """Takes a JSON request {paw, ability_id, obfuscator, facts} -> tasks that agent with that ability,
-        scoped to the caller's access groups (core skips agents/abilities outside them). Answers 'complete'."""
+        scoped to the caller's access groups (core skips agents/abilities outside them). Answers 'complete' when
+        links were created; otherwise 404 with one message, whether the agent or ability is missing, not available
+        to the caller, or the agent has no executor for the ability."""
         data = await request.json()
         converted_facts = [Fact(trait=f['trait'], value=f['value']) for f in data.get('facts', [])]
         access = dict(access=tuple(await self.auth_svc.get_permissions(request)))
@@ -36,6 +38,8 @@ class AccessApi:
         if not links:
             logging.getLogger('access_api').debug('exploit: nothing tasked for paw %s (out of scope or no executor)',
                                                   data['paw'])
+            return web.json_response(dict(error='No agent and ability available to you matched this request, '
+                                                'or the agent has no executor for it'), status=404)
         return web.json_response('complete')
 
     async def abilities(self, request):
