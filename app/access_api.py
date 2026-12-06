@@ -1,3 +1,4 @@
+import logging
 import copy
 
 from aiohttp import web
@@ -25,9 +26,16 @@ class AccessApi:
                     abilities=[a.display for a in abilities], tactics=tactics, obfuscators=obfuscators)
 
     async def exploit(self, request):
+        """Takes a JSON request {paw, ability_id, obfuscator, facts} -> tasks that agent with that ability,
+        scoped to the caller's access groups (core skips agents/abilities outside them). Answers 'complete'."""
         data = await request.json()
         converted_facts = [Fact(trait=f['trait'], value=f['value']) for f in data.get('facts', [])]
-        await self.rest_svc.task_agent_with_ability(data['paw'], data['ability_id'], data['obfuscator'], converted_facts)
+        access = dict(access=tuple(await self.auth_svc.get_permissions(request)))
+        links = await self.rest_svc.task_agent_with_ability(data['paw'], data['ability_id'], data['obfuscator'],
+                                                            converted_facts, access=access)
+        if not links:
+            logging.getLogger('access_api').debug('exploit: nothing tasked for paw %s (out of scope or no executor)',
+                                                  data['paw'])
         return web.json_response('complete')
 
     async def abilities(self, request):
