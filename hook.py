@@ -5,6 +5,8 @@ name = 'Access'
 description = 'A toolkit containing initial access throwing modules'
 address = '/plugin/access/gui'
 access = BaseWorld.Access.RED
+# What Caldera can do with this plugin while the server runs
+live = ('on', 'off', 'reload')
 
 
 async def enable(services):
