@@ -5,6 +5,7 @@ import copy
 from aiohttp import web
 from aiohttp_jinja2 import template
 
+from app.objects.c_operation import Operation
 from app.objects.secondclass.c_fact import Fact
 from app.service.auth_svc import for_all_public_methods, check_authorization
 
@@ -28,10 +29,11 @@ class AccessApi:
 
     async def exploit(self, request):
         """Takes a JSON request {paw, ability_id, obfuscator, facts} -> tasks that agent with that ability,
-        scoped to the caller's access groups (core skips agents/abilities outside them). Answers 'complete' when
-        links were created; otherwise 404 with one message, whether the agent or ability is missing, not available
+        scoped to the caller's access groups (core skips agents/abilities outside them). The obfuscator is optional,
+        without it the default of an operation is used; so are the facts, a list of {trait, value}. Answers 'complete'
+        when links were created; otherwise 404 with one message, whether the agent or ability is missing, not available
         to the caller, or the agent has no executor for the ability."""
-        data = await self._read(request, 'paw', 'ability_id', 'obfuscator', with_facts=True)
+        data = await self._read(request, 'paw', 'ability_id', with_options=True)
         access = dict(access=tuple(await self.auth_svc.get_permissions(request)))
         links = await self.rest_svc.task_agent_with_ability(data['paw'], data['ability_id'], data['obfuscator'],
                                                             data['facts'], access=access)
@@ -63,16 +65,20 @@ class AccessApi:
         return web.json_response(trimmed_ability.display)
 
     @staticmethod
-    async def _read(request, *names, with_facts=False):
-        """Takes a request and the names that its JSON has to hold -> their values, or raises 400."""
+    async def _read(request, *names, with_options=False):
+        """Takes a request and the names that its JSON has to hold -> their values, or raises 400. The options are the
+        obfuscator and the facts."""
         try:
             data = await request.json()
             read = {name: data[name] for name in names}
-            if with_facts:
+            if with_options:
+                read['obfuscator'] = data.get('obfuscator', Operation(name='').obfuscator)
                 read['facts'] = [Fact(trait=f['trait'], value=f['value']) for f in data.get('facts', [])]
             return read
         except (ValueError, TypeError, KeyError):
-            text = 'The request has to be JSON with %s' % ', '.join(names) + with_facts * ', and a trait and a value for each fact'
+            text = 'The request has to be JSON with %s' % ', '.join(names)
+            if with_options:
+                text += '. It can have an obfuscator, and facts: a list of objects with a trait and a value'
             raise web.HTTPBadRequest(text=json.dumps(dict(error=text)), content_type='application/json')
 
     async def _find(self, request, kind, **name):
