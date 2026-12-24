@@ -126,6 +126,9 @@ import { toast as bulmaToast } from "bulma-toast";
               this.outputResult = ""
             }
             this.showOutputModal = true;
+          }).catch((error) => {
+            this.toast('There was an error reading the output', false);
+            console.error(error);
           });
         },
 
@@ -186,10 +189,7 @@ import { toast as bulmaToast } from "bulma-toast";
             this.refreshAgents();
             this.toast('Executed ability', true);
           } catch (error) {
-            bulmaToast({
-              message: document.createTextNode(error.response?.data?.error || 'There was an error executing the ability'),
-              type: 'is-danger', position: 'bottom-right', dismissible: true, pauseOnHover: true, duration: 3000
-            });
+            this.toast(error.response?.data?.error || 'There was an error executing the ability', false);
             console.error(error);
           }
         },
@@ -198,8 +198,11 @@ import { toast as bulmaToast } from "bulma-toast";
           return new Promise(resolve => setTimeout(resolve, ms));
         },
 
-        toast(message, type) {
-          // Your toast implementation here
+        toast(message, success) {
+          bulmaToast({
+            message: document.createTextNode(message), type: success ? 'is-success' : 'is-danger',
+            position: 'bottom-right', dismissible: true, pauseOnHover: true, duration: 3000
+          });
         }
       }
     };
