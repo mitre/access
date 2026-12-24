@@ -1,3 +1,4 @@
+import json
 import logging
 import copy
 
@@ -44,8 +45,7 @@ class AccessApi:
 
     async def abilities(self, request):
         data = await request.json()
-        agent_search = dict(access=tuple(await self.auth_svc.get_permissions(request)), paw=data['paw'])
-        agent = (await self.data_svc.locate('agents', match=agent_search))[0]
+        agent = await self._find(request, 'agents', paw=data['paw'])
         ability_search = dict(access=tuple(await self.auth_svc.get_permissions(request)))
         abilities = await self.data_svc.locate('abilities', match=ability_search)
         capable_abilities = await agent.capabilities(list(abilities))
@@ -53,10 +53,8 @@ class AccessApi:
 
     async def executor(self, request):
         data = await request.json()
-        agent_search = dict(access=tuple(await self.auth_svc.get_permissions(request)), paw=data['paw'])
-        agent = (await self.data_svc.locate('agents', match=agent_search))[0]
-        ability_search = dict(access=tuple(await self.auth_svc.get_permissions(request)), ability_id=data['ability_id'])
-        ability = (await self.data_svc.locate('abilities', match=ability_search))[0]
+        agent = await self._find(request, 'agents', paw=data['paw'])
+        ability = await self._find(request, 'abilities', ability_id=data['ability_id'])
         executor = await agent.get_preferred_executor(ability)
         if not executor:
             return web.json_response(dict(error='Executor not found for ability'))
@@ -64,3 +62,12 @@ class AccessApi:
         trimmed_ability.remove_all_executors()
         trimmed_ability.add_executor(executor)
         return web.json_response(trimmed_ability.display)
+
+    async def _find(self, request, kind, **name):
+        """Takes 'agents' or 'abilities' and the id of one -> that object, or raises 404 when it is missing or not
+        available to the caller."""
+        found = await self.data_svc.locate(kind, match=dict(access=tuple(await self.auth_svc.get_permissions(request)), **name))
+        if not found:
+            raise web.HTTPNotFound(text=json.dumps(dict(error=f'None of the {kind} available to you matched this request')),
+                                   content_type='application/json')
+        return found[0]
