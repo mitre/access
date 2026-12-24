@@ -78,8 +78,12 @@ import { toast as bulmaToast } from "bulma-toast";
         },
 
         selectAgent() {
-          this.selectedAgent = this.agents.find((agent) => agent.paw === this.selectedAgentPaw);
-          this.links = this.selectedAgent.links;
+          this.selectedAgent = this.agents.find((agent) => agent.paw === this.selectedAgentPaw) || {};
+          this.links = this.selectedAgent.links || [];
+          if (!this.selectedAgent.paw) {
+            this.toast(`The agent ${this.selectedAgentPaw} is no longer there`, false);
+            this.selectedAgentPaw = '';
+          }
           this.filterAbilitiesByPlatform();
         },
 
