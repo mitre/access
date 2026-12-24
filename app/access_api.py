@@ -21,7 +21,7 @@ class AccessApi:
     async def landing(self, request):
         search = dict(access=tuple(await self.auth_svc.get_permissions(request)))
         abilities = await self.data_svc.locate('abilities', match=search)
-        tactics = sorted(list(set(a.tactic.lower() for a in abilities)))
+        tactics = sorted(list(set(a.tactic.lower() for a in abilities if a.tactic)))
         obfuscators = [o.display for o in await self.data_svc.locate('obfuscators')]
         return dict(agents=[a.display for a in await self.data_svc.locate('agents', match=search)],
                     abilities=[a.display for a in abilities], tactics=tactics, obfuscators=obfuscators)
@@ -31,11 +31,10 @@ class AccessApi:
         scoped to the caller's access groups (core skips agents/abilities outside them). Answers 'complete' when
         links were created; otherwise 404 with one message, whether the agent or ability is missing, not available
         to the caller, or the agent has no executor for the ability."""
-        data = await request.json()
-        converted_facts = [Fact(trait=f['trait'], value=f['value']) for f in data.get('facts', [])]
+        data = await self._read(request, 'paw', 'ability_id', 'obfuscator', with_facts=True)
         access = dict(access=tuple(await self.auth_svc.get_permissions(request)))
         links = await self.rest_svc.task_agent_with_ability(data['paw'], data['ability_id'], data['obfuscator'],
-                                                            converted_facts, access=access)
+                                                            data['facts'], access=access)
         if not links:
             logging.getLogger('access_api').debug('exploit: nothing tasked for paw %s (out of scope or no executor)',
                                                   data['paw'])
@@ -44,7 +43,7 @@ class AccessApi:
         return web.json_response('complete')
 
     async def abilities(self, request):
-        data = await request.json()
+        data = await self._read(request, 'paw')
         agent = await self._find(request, 'agents', paw=data['paw'])
         ability_search = dict(access=tuple(await self.auth_svc.get_permissions(request)))
         abilities = await self.data_svc.locate('abilities', match=ability_search)
@@ -52,16 +51,29 @@ class AccessApi:
         return web.json_response([a.display for a in capable_abilities])
 
     async def executor(self, request):
-        data = await request.json()
+        data = await self._read(request, 'paw', 'ability_id')
         agent = await self._find(request, 'agents', paw=data['paw'])
         ability = await self._find(request, 'abilities', ability_id=data['ability_id'])
         executor = await agent.get_preferred_executor(ability)
         if not executor:
-            return web.json_response(dict(error='Executor not found for ability'))
+            return web.json_response(dict(error='Executor not found for ability'), status=404)
         trimmed_ability = copy.deepcopy(ability)
         trimmed_ability.remove_all_executors()
         trimmed_ability.add_executor(executor)
         return web.json_response(trimmed_ability.display)
+
+    @staticmethod
+    async def _read(request, *names, with_facts=False):
+        """Takes a request and the names that its JSON has to hold -> their values, or raises 400."""
+        try:
+            data = await request.json()
+            read = {name: data[name] for name in names}
+            if with_facts:
+                read['facts'] = [Fact(trait=f['trait'], value=f['value']) for f in data.get('facts', [])]
+            return read
+        except (ValueError, TypeError, KeyError):
+            text = 'The request has to be JSON with %s' % ', '.join(names) + with_facts * ', and a trait and a value for each fact'
+            raise web.HTTPBadRequest(text=json.dumps(dict(error=text)), content_type='application/json')
 
     async def _find(self, request, kind, **name):
         """Takes 'agents' or 'abilities' and the id of one -> that object, or raises 404 when it is missing or not
