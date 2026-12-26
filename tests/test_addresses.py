@@ -10,21 +10,22 @@ PLUGIN = Path(__file__).resolve().parents[1]
 API = '/api/v2/'
 PLACE = f'{API}plugins/{PLUGIN.name}/'
 PLACE_BEFORE = f'/plugin/{PLUGIN.name}/'
-# A text that begins with a slash, and wherever it stands an address of the kinds that a program asks
-ADDRESS = re.compile(r"""(?:(?<=['"`])/(?=[A-Za-z])|(?<![A-Za-z_.-])/(?=(?:api|plugins?|file)/))[^\s'"`?#)]+""")
+# A text that begins with a slash, and wherever it stands an address of the kinds that a program asks. In a text it can lack the slash.
+ADDRESS = re.compile(r"""(?:(?<=['"`])(?:/(?=[A-Za-z])|(?=(?:api|plugin|file)/))|(?<![A-Za-z_.-])/(?=(?:api|plugins?|file)/))[^\s'"`?#)]+""")
+FILLED_IN = re.compile(r"""\$\{[^{}]*\}|\bhttps?://[^/\s'"`]+""")
 CALL = re.compile(r"""(?:\$api(?:\.(?P<method>\w+))?|\bfetch|\baxios(?:\.\w+)?|\brestRequest|\bapiV2)\(\s*""")
 IS_NAMED = re.compile(r"""(['"`])/[^'"`]*\1\s*[,)]""")
 METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
 
 
 def read_files():
-    """{path: text} of each file of the plugin except the tests. What a page fills in while it runs is a 0."""
+    """{path: text} of each file of the plugin except the tests. What a page fills in while it runs is a 0, and so is a host."""
     found = {}
     for path in sorted(PLUGIN.rglob('*')):
         name = path.relative_to(PLUGIN)
         if path.is_file() and name.parts[0] != 'tests' and not any(part.startswith('.') or part == '__pycache__' for part in name.parts):
             try:
-                found[str(name)] = re.sub(r'\$\{[^{}]*\}', '0', path.read_text(encoding='utf-8'))
+                found[str(name)] = FILLED_IN.sub('0', path.read_text(encoding='utf-8'))
             except UnicodeDecodeError:
                 continue  # a program or a picture
     return found
