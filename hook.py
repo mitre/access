@@ -12,6 +12,5 @@ live = ('on', 'off', 'reload')
 async def enable(services):
     access_api = AccessApi(services=services)
     app = services.get('app_svc').application
-    app.router.add_route('POST', '/plugin/access/exploit', access_api.exploit)
-    app.router.add_route('POST', '/plugin/access/abilities', access_api.abilities)
-    app.router.add_route('POST', '/plugin/access/executor', access_api.executor)
+    app.router.add_route('POST', '/api/v2/plugins/access/abilities', access_api.abilities)
+    app.router.add_route('POST', '/api/v2/plugins/access/executor', access_api.executor)

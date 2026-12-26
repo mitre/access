@@ -122,10 +122,10 @@ import { toast as bulmaToast } from "bulma-toast";
         },
 
         showOutput(link) {
-          this.$api.post('/api/rest', {'index': 'result', 'link_id': link.unique}).then((data) => {
+          this.$api.get(`/api/v2/agents/${encodeURIComponent(link.paw)}/links/${encodeURIComponent(link.id)}/result`).then((data) => {
             this.outputCommand = b64DecodeUnicode(link.command);
             try {
-              this.outputResult = JSON.parse(b64DecodeUnicode(data.data.output));
+              this.outputResult = JSON.parse(b64DecodeUnicode(data.data.result));
             } catch (SyntaxError) {
               this.outputResult = ""
             }
@@ -181,14 +181,13 @@ import { toast as bulmaToast } from "bulma-toast";
           }
 
           let requestBody = {
-            paw: this.selectedAgentPaw,
             ability_id: this.selectedAbilityId,
             facts: this.facts,
             obfuscator: this.selectedObfuscator
           };
 
           try {
-            await this.$api.post('/plugin/access/exploit', requestBody);
+            await this.$api.post(`/api/v2/agents/${encodeURIComponent(this.selectedAgentPaw)}/links`, requestBody);
             this.showRunModal = false;
             this.refreshAgents();
             this.toast('Executed ability', true);
