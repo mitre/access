@@ -16,6 +16,7 @@ from plugins.access.tests.pages import needs_node, run_methods  # noqa: E402
 
 TEAM = 'blue'
 KNOWN = dict(paw='blue-agent', ability_id='blue-ability')
+OF_OTHERS = dict(paw='red-agent', ability_id='red-ability')
 CHOSEN = dict(selectedAgentPaw=KNOWN['paw'], selectedAbilityId=KNOWN['ability_id'], selectedObfuscator='plain-text')  # on the page
 FACTS = {'host.user.name': 'user', 'remote.host.port': '8443'}
 
@@ -30,7 +31,8 @@ async def core(core):
                Agent(paw='blue-linux-agent', group='blue', platform='linux', executors=['sh'])]
     for ability_id, access, command in (('blue-ability', BaseWorld.Access.BLUE, 'whoami'), ('red-ability', BaseWorld.Access.RED, 'hostname'),
                                         ('with-variables', BaseWorld.Access.BLUE, ' '.join('#{%s}' % trait for trait in FACTS))):
-        objects.append(Ability(ability_id=ability_id, name=ability_id, access=access, executors=[Executor(name='psh', platform='windows', command=command)]))
+        executors = [Executor(name='psh', platform='windows', command=command), Executor(name='cmd', platform='windows', command='ver')]
+        objects.append(Ability(ability_id=ability_id, name=ability_id, access=access, executors=executors))
     for item in objects:
         await core.services['data_svc'].store(item)
     return core
@@ -119,16 +121,19 @@ class TestRoutes:
         assert (status, ability['ability_id'], [executor['command'] for executor in ability['executors']]) == (200, KNOWN['ability_id'], ['whoami'])
 
     async def test_every_route_answers_a_name_that_nobody_has(self, core):
-        """Each route of the plugin tells the caller, instead of failing, when one of the names in the request is unknown."""
+        """Each route of the plugin tells the caller, instead of failing, when one of the names in the request is unknown. The answer is the same
+        for a name that is not available to the caller."""
         asked, wrong = [], []
         for method, address in core.routes():
             assert (await core.ask(method, address, TEAM, json=KNOWN))[0] == 200, address
             for name in await _names_of(core, address):
-                asked.append((address, name))
-                status, answer = await core.ask(method, address, TEAM, json=dict(KNOWN, **{name: 'nobody has this'}))
-                if status != 404 or not answer['error']:
-                    wrong.append((*asked[-1], status, answer))
-        assert len(asked) >= 3
+                answers = []
+                for value in ('nobody has this', OF_OTHERS[name]):
+                    asked.append((address, name, value))
+                    answers.append(await core.ask(method, address, TEAM, json=dict(KNOWN, **{name: value})))
+                if answers[0] != answers[1] or answers[0][0] != 404 or not answers[0][1]['error']:
+                    wrong.append((address, name, answers))
+        assert len(asked) >= 6
         assert wrong == []
 
     async def test_every_route_says_what_is_wrong_with_a_request(self, core):
@@ -139,10 +144,11 @@ class TestRoutes:
         bodies += [json.dumps(dict(KNOWN, paw=paw)) for paw in await _links(core)]
         wrong = []
         for method, address in core.routes():
+            names = await _names_of(core, address)
             for body in unreadable + bodies:
                 status, answer = await core.ask(method, address, TEAM, data=body)
-                has_reason = isinstance(answer, dict) and bool(answer.get('error'))
-                if has_reason != (400 <= status < 500) or status >= 500 or (body in unreadable and status != 400):
+                reason = answer.get('error') if isinstance(answer, dict) else None
+                if bool(reason) != (400 <= status < 500) or status >= 500 or (body in unreadable and (status != 400 or not all(name in reason for name in names))):
                     wrong.append((address, body, status, answer))
         assert len(core.routes()) >= 2
         assert wrong == []
