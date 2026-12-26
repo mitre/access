@@ -3,7 +3,6 @@ import logging
 import copy
 
 from aiohttp import web
-from aiohttp_jinja2 import template
 
 from app.objects.c_operation import Operation
 from app.objects.secondclass.c_fact import Fact
@@ -17,15 +16,6 @@ class AccessApi:
         self.data_svc = services.get('data_svc')
         self.rest_svc = services.get('rest_svc')
         self.auth_svc = services.get('auth_svc')
-
-    @template('access.html')
-    async def landing(self, request):
-        search = dict(access=tuple(await self.auth_svc.get_permissions(request)))
-        abilities = await self.data_svc.locate('abilities', match=search)
-        tactics = sorted(list(set(a.tactic.lower() for a in abilities if a.tactic)))
-        obfuscators = [o.display for o in await self.data_svc.locate('obfuscators')]
-        return dict(agents=[a.display for a in await self.data_svc.locate('agents', match=search)],
-                    abilities=[a.display for a in abilities], tactics=tactics, obfuscators=obfuscators)
 
     async def exploit(self, request):
         """Takes a JSON request {paw, ability_id, obfuscator, facts} -> tasks that agent with that ability,
