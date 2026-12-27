@@ -243,7 +243,7 @@ import { useDialog } from "@/utils/dialog";
 </script>
 
 <template lang="pug">
-div(ref="headerAccess")
+.content(ref="headerAccess")
     h2 Access
     p Here you can task any agent with any ability from the database - outside the scope of an operation. This is especially useful for conducting initial access attacks. To do this, deploy an agent locally and task it with either pre-ATT&CK or initial access tactics, pointed at any target. You can even deploy an agent remotely and use it as a proxy to conduct your initial access attacks. To the right, you'll see every ability directly tasked to an agent.
     hr
@@ -264,10 +264,10 @@ div.has-text-centered.content(v-show="!selectedAgentPaw")
     p Select an agent to get started
 
 div.mb-3(v-show="selectedAgentPaw")
-    .is-flex(v-show="selectedAgentPaw")
+    .is-flex.is-flex-wrap-wrap.is-align-items-center(v-show="selectedAgentPaw")
         button.button.is-primary.is-small.mr-6(@click="showRunModal = true")
             span.icon
-                i.fas.fa-running
+                font-awesome-icon(icon="fas fa-running")
             span Run an Ability
         span.mr-6
             strong.mr-4 Agent Platform
@@ -277,7 +277,7 @@ div.mb-3(v-show="selectedAgentPaw")
             span(v-text="filteredAbilities.length")
     p.has-text-centered.content(v-show="!links.length") No links to show
 
-div(v-show="selectedAgentPaw && links.length")
+.table-container(v-show="selectedAgentPaw && links.length")
     table.table.is-striped.is-fullwidth
         thead
             tr
@@ -299,7 +299,7 @@ div(v-show="selectedAgentPaw && links.length")
 
 div.modal(v-bind:class="{ 'is-active': showOutputModal }")
     .modal-background(@click="showOutputModal = false")
-    .modal-card.wide(ref="outputWindow" role="dialog" aria-modal="true" aria-label="Link Output")
+    .modal-card.is-large(ref="outputWindow" role="dialog" aria-modal="true" aria-label="Link Output")
         header.modal-card-head
             p.modal-card-title Link Output
         section.modal-card-body
@@ -318,17 +318,17 @@ div.modal(v-bind:class="{ 'is-active': showOutputModal }")
 
 div.modal(v-bind:class="{ 'is-active': showRunModal }")
     .modal-background(@click="showRunModal = false")
-    .modal-card(ref="runWindow" role="dialog" aria-modal="true" aria-label="Run an Ability")
+    .modal-card.is-medium(ref="runWindow" role="dialog" aria-modal="true" aria-label="Run an Ability")
         header.modal-card-head
             p.modal-card-title Run an Ability
         section.modal-card-body
             p.has-text-centered Select an Ability
-            form(@submit.prevent)
+            form.mb-3(@submit.prevent)
                 .field.is-horizontal
                     .field-label.is-small
                         label.label
                             span.icon.is-small
-                                i.fas.fa-search
+                                font-awesome-icon(icon="fas fa-search")
                     .field-body
                         .field
                             .control
@@ -411,13 +411,16 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
 
 <style scoped>
 #select-agent {
-    max-width: 800px;
+    max-width: var(--size-read);
     margin: 0 auto;
+}
+#select-agent .label {
+    flex: none;
 }
 
 .search-results {
     overflow-y: scroll;
-    max-height: 200px;
+    max-height: var(--size-list);
     background-color: #010101;
     border-radius: 0 4px;
 }
@@ -428,5 +431,21 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
 }
 .search-results p:hover {
     background-color: #484848;
+}
+
+/* What somebody typed can be long, without a space. It breaks, so that the button of its row stays in sight. */
+td {
+    max-width: var(--size-col);
+    overflow-wrap: break-word;
+}
+/* The name takes the room that the others leave */
+td:nth-child(2) {
+    max-width: none;
+    overflow-wrap: anywhere;
+}
+.field .label,
+.content :is(h3, p),
+.search-results p {
+    overflow-wrap: anywhere;
 }
 </style>
