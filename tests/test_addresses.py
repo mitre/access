@@ -11,7 +11,7 @@ API = '/api/v2/'
 PLACE = f'{API}plugins/{PLUGIN.name}/'
 PLACE_BEFORE = f'/plugin/{PLUGIN.name}/'
 # A text that begins with a slash, and wherever it stands an address of the kinds that a program asks. In a text it can lack the slash.
-ADDRESS = re.compile(r"""(?:(?<=['"`])(?:/(?=[A-Za-z])|(?=(?:api|plugin|file)/))|(?<![A-Za-z_.-])/(?=(?:api|plugins?|file)/))[^\s'"`?#)]+""")
+ADDRESS = re.compile(r"""(?:(?<=['"`])(?:/(?=[A-Za-z])|(?=(?:api|plugin|file)/))|/(?=(?:api|plugins?|file)/))[^\s'"`?#)]+""")
 FILLED_IN = re.compile(r"""\$\{[^{}]*\}|\bhttps?://[^/\s'"`]+""")
 CALL = re.compile(r"""(?:\$api(?:\.(?P<method>\w+))?|\bfetch|\baxios(?:\.\w+)?|\brestRequest|\bapiV2)\(\s*""")
 IS_NAMED = re.compile(r"""(['"`])/[^'"`]*\1\s*[,)]""")
@@ -50,6 +50,13 @@ async def test_every_address_is_in_the_api_and_answers(core):
     assert [(file, method, address) for file, method, address in found if not (address.startswith(API) and await is_served(core, method, address))] == []
 
 
+def test_an_address_is_found_behind_every_host():
+    """Else the test above passes without having seen it."""
+    for before in ('"', "'%s", '$server', '#{server}', '`${host}', 'localhost', 'http://caldera.example', '..'):
+        for address in (PLACE, PLACE_BEFORE, '/api/rest', '/file/download'):
+            assert [found for _, _, found in find_addresses({'a file': before + address})] == [address], before
+
+
 def test_every_request_of_a_page_names_its_address():
     """In one text, else the test above cannot read it."""
     calls = [(file, text[call.start():call.end() + 80], IS_NAMED.match(text, call.end())) for file, text in read_files().items() for call in CALL.finditer(text)]
@@ -67,7 +74,7 @@ async def test_every_route_is_in_its_place_and_needs_a_login(core):
 
 
 async def test_every_route_asks_for_the_login_itself(start_core):
-    """The API of an older Caldera has no place for plugins. There the routes answer without it, so its check does not run."""
+    """Started without core's API, so that only the check of the plugin itself runs."""
     core = await start_core(has_api=False)
     for method, address in core.routes():
         answers = {team: (await core.ask(method, address, team, json={}))[0] for team in (None, 'nobody', *core.keys)}
