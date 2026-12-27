@@ -322,7 +322,7 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
         header.modal-card-head
             p.modal-card-title Run an Ability
         section.modal-card-body
-            p.has-text-centered Select an Ability
+            p.has-text-centered.mb-3 Select an Ability
             form.mb-3(@submit.prevent)
                 .field.is-horizontal
                     .field-label.is-small
