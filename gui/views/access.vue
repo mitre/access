@@ -276,6 +276,8 @@ div.modal(v-bind:class="{ 'is-active': showOutputModal }")
             pre(v-text="outputCommand")
             label.label Standard Output
             pre(v-text="outputResult.stdout || '[ no output to show ]'")
+            label.label Standard Error
+            pre(v-text="outputResult.stderr || '[ no errors to show ]'")
         footer.modal-card-foot
             nav.level
                 .level-left
@@ -324,7 +326,7 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
                                     select(v-model="selectedTechnique" v-bind:disabled="!selectedTactic" v-on:change="selectedAbilityId = ''")
                                         option(disabled selected value="") Choose a technique 
                                         template(:key="exploit.technique_id" v-for="exploit of [...new Set(filteredAbilities.filter((e) => selectedTactic === e.tactic).map((e) => e.technique_id))].map((t) => filteredAbilities.find((e) => e.technique_id === t))")
-                                            option(v-bind:value="exploit.technique_id" v-text="exploit.technique_id")
+                                            option(v-bind:value="exploit.technique_id" v-text="`${exploit.technique_id} | ${exploit.technique_name}`")
                 .field.is-horizontal
                     .field-label.is-small
                         label.label Ability
@@ -334,7 +336,7 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
                                 div.select.is-small.is-fullwidth
                                     select(v-model="selectedAbilityId", v-bind:disabled="!selectedTechnique" v-on:change="selectAbility(selectedAbilityId)")
                                         option(disabled selected value="") Choose an ability 
-                                        template(v-for="ability of filteredAbilities.filter((e) => selectedTechnique === e.technique_id)", :key="ability.ability_id")
+                                        template(v-for="ability of filteredAbilities.filter((e) => selectedTactic === e.tactic && selectedTechnique === e.technique_id)", :key="ability.ability_id")
                                             option(v-bind:value="ability.ability_id" v-text="ability.name")
             template(v-if="selectedAbilityId")
                 .content

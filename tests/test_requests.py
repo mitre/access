@@ -43,10 +43,10 @@ async def _links(core):
 
 
 async def _use_page(core, method, given=None, **state):
-    """A method of the page asks core as a user of TEAM -> the address, the messages and what the page knows afterwards."""
+    """A method of the page asks core as a user of TEAM -> the address, the messages, what the page knows afterwards and what it shows."""
     done, = (await run_methods(only=method, input=given, state=dict(CHOSEN, **state), address=str(core.client.make_url('')).rstrip('/'),
                                headers={HEADER_API_KEY: core.keys[TEAM], 'Content-Type': 'application/json'})).values()
-    return done['asked'], done['shown'], done['state']
+    return done['asked'], done['shown'], done['state'], done['texts']
 
 
 async def _names_of(core, address):
@@ -60,20 +60,22 @@ async def _names_of(core, address):
 class TestPage:
 
     async def test_agent_gets_the_command_and_the_page_shows_its_output(self, core):
-        asked, shown, state = await _use_page(core, 'execute', showRunModal=True)
+        asked, shown, state, _ = await _use_page(core, 'execute', showRunModal=True)
         assert (asked, shown) == ([['POST', '/api/v2/agents/blue-agent/links'], ['GET', '/api/v2/agents']], ['Executed ability'])
         assert not state['showRunModal']
         links = await _links(core)
         assert {paw: len(of_agent) for paw, of_agent in links.items()} == {'blue-agent': 1, 'red-agent': 0, 'blue-linux-agent': 0}
         link, = links['blue-agent']
         listed, = state['links']
-        asked, shown, state = await _use_page(core, 'showOutput', listed)
+        asked, shown, state, texts = await _use_page(core, 'showOutput', listed)
         assert (asked, shown) == ([['GET', f'/api/v2/agents/blue-agent/links/{link.id}/result']], [])
         assert (state['outputCommand'], state['outputResult'], state['showOutputModal']) == ('whoami', '', True)
-        output = dict(stdout='blue\\user', stderr='', exit_code='0')
+        assert {'[ no output to show ]', '[ no errors to show ]'} < {*texts}
+        output = dict(stdout='blue\\user', stderr='no such option', exit_code='0')
         core.services['file_svc'].write_result_file(link.id, BaseWorld.encode_string(json.dumps(output)))
-        _, shown, state = await _use_page(core, 'showOutput', listed)
+        _, shown, state, texts = await _use_page(core, 'showOutput', listed)
         assert (shown, state['outputResult']) == ([], output)
+        assert {'whoami', output['stdout'], output['stderr']} < {*texts}
 
     @pytest.mark.parametrize('chosen, reason', [
         (dict(selectedAgentPaw='red-agent'), 'insufficient permissions'),
@@ -88,16 +90,16 @@ class TestPage:
     ], ids=['agent-of-other-access', 'ability-of-other-access', 'agent-without-executor', 'agent-not-found', 'ability-not-found',
             'obfuscator-not-found', 'obfuscator-empty', 'no-obfuscator', 'value-missing'])
     async def test_page_says_why_no_agent_gets_a_command(self, core, chosen, reason):
-        _, (message,), state = await _use_page(core, 'execute', showRunModal=True, **chosen)
+        _, (message,), state, _ = await _use_page(core, 'execute', showRunModal=True, **chosen)
         assert reason in message and state['showRunModal']
         assert not any((await _links(core)).values())
 
     async def test_the_facts_fill_in_the_command(self, core):
         """The page asks for a value for each variable. The command gets it, and the agent keeps it."""
-        _, _, state = await _use_page(core, 'selectAbility', 'with-variables', abilities=(await core.ask('GET', '/api/v2/abilities', TEAM))[1])
+        _, _, state, _ = await _use_page(core, 'selectAbility', 'with-variables', abilities=(await core.ask('GET', '/api/v2/abilities', TEAM))[1])
         assert [fact['trait'] for fact in state['facts']] == [*FACTS]
-        _, shown, _ = await _use_page(core, 'execute', selectedAbilityId=state['selectedAbilityId'],
-                                      facts=[dict(fact, value=FACTS[fact['trait']]) for fact in state['facts']])
+        _, shown, *_ = await _use_page(core, 'execute', selectedAbilityId=state['selectedAbilityId'],
+                                       facts=[dict(fact, value=FACTS[fact['trait']]) for fact in state['facts']])
         assert shown == ['Executed ability']
         agent, = await core.services['data_svc'].locate('agents', match=dict(paw=KNOWN['paw']))
         link, = agent.links

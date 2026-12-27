@@ -1,4 +1,4 @@
-"""The page tells the user what became of a request. Runs the methods of the page with node."""
+"""What the page tells the user, above all what became of a request. Runs the methods of the page with node."""
 import re
 
 from .pages import PAGE, needs_node, run_methods
@@ -34,3 +34,13 @@ async def test_page_lets_go_of_an_agent_that_is_gone():
 async def test_page_says_that_an_ability_runs_or_misses_a_value():
     for facts, message in (([], 'Executed ability'), ([dict(trait='host.name', value='')], 'Fact values cannot be empty!')):
         assert (await run_methods(state=dict(facts=facts), only='execute'))['execute']['shown'] == [message]
+
+
+@needs_node
+async def test_page_lists_the_techniques_and_abilities_of_the_chosen_tactic():
+    abilities = [dict(ability_id=name, name=name, tactic=tactic, technique_id='T1', technique_name='Technique one')
+                 for name, tactic in (('of the tactic', 'discovery'), ('of another', 'collection'))]
+    state = dict(filteredAbilities=abilities, selectedTactic='discovery', selectedTechnique='T1')
+    texts = (await run_methods(state=state, only='searchForAbility'))['searchForAbility']['texts']
+    assert texts.count('T1 | Technique one') == 1
+    assert [text for text in texts if text in ('of the tactic', 'of another')] == ['of the tactic']
