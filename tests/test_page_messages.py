@@ -57,3 +57,28 @@ async def test_a_choice_keeps_the_kind_of_every_value():
             start.setdefault(field, type(value))
             assert type(value) is start[field] or value is None, f'{name} makes {field} a {type(value).__name__}'
     assert len(start) >= 15
+
+
+@needs_node
+async def test_two_quick_presses_send_a_request_once():
+    """Finds the methods that change something on the server. After the answer, also after a refusal, the next press sends again."""
+    for refuses in (False, True):
+        ran = await run_methods(calls=[2, 1], refuses=refuses)
+        sent = {name: len([address for kind, address in method['asked'] if kind != 'GET']) for name, method in ran.items()}
+        assert {name: number for name, number in sent.items() if number} == {'execute': 2}
+    assert '@click="execute()" :disabled="isExecuting"' in PAGE.read_text(encoding='utf-8')
+
+
+@needs_node
+async def test_page_starts_again_when_the_server_answers():
+    """A server that is away is named once, until it has answered again. When the page is left, it asks for nothing more."""
+    async def open_page(rounds):
+        return (await run_methods(only='initPage', rounds=rounds))['initPage']
+
+    answered, late = await open_page('.'), await open_page('xxx.')
+    assert (answered['shown'], len(late['shown'])) == ([], 1)
+    assert late['asked'][-len(answered['asked']):] == answered['asked'], 'it asks for every list again'
+
+    away = await open_page('.xxx.xx.')
+    assert away['shown'] == ['There was an error refreshing the page'] * 2
+    assert len(away['asked']) == len(answered['asked']) + 7

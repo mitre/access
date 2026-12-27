@@ -52,6 +52,9 @@ import { toast as bulmaToast } from "bulma-toast";
           outputCommand: '',
           outputResult: '',
           showRunModal: false,
+          isExecuting: false,
+          isIncomplete: false,
+          hasSaidThatItFailed: false,
           facts: []
         };
       },
@@ -60,6 +63,18 @@ import { toast as bulmaToast } from "bulma-toast";
       },
       methods: {
         async initPage() {
+          await this.readLists();
+          while (this.$refs.headerAccess) {
+            await this.sleep(3000);
+            if (!this.$refs.headerAccess) return; // somebody has left the page
+            // After a failure at the start, the page asks for everything again
+            if (this.isIncomplete) await this.readLists();
+            else this.refreshAgents();
+          }
+        },
+
+        async readLists() {
+          this.isIncomplete = true;
           try {
             const agentsRes = await this.$api.get('/api/v2/agents');
             this.agents = agentsRes.data;
@@ -67,14 +82,18 @@ import { toast as bulmaToast } from "bulma-toast";
             this.abilities = abilityRes.data;
             const obfuscatorsRes = await this.$api.get('/api/v2/obfuscators');
             this.obfuscators = obfuscatorsRes.data;
-            while (this.$refs.headerAccess) {
-              await this.sleep(3000);
-              this.refreshAgents();
-            }
+            this.isIncomplete = false;
+            this.hasSaidThatItFailed = false;
           } catch (error) {
-            this.toast('There was an error initializing the page', false);
+            this.sayOnce('There was an error initializing the page');
             console.error(error);
           }
+        },
+
+        // The page asks every three seconds. While no answer comes, one message is enough
+        sayOnce(message) {
+          if (!this.hasSaidThatItFailed) this.toast(message, false);
+          this.hasSaidThatItFailed = true;
         },
 
         selectAgent() {
@@ -102,11 +121,12 @@ import { toast as bulmaToast } from "bulma-toast";
           try {
             const res = await this.$api.get('/api/v2/agents');
             this.agents = res.data;
+            this.hasSaidThatItFailed = false;
             if (this.selectedAgentPaw) {
               this.selectAgent();
             }
           } catch (error) {
-            this.toast('There was an error refreshing the page', false);
+            this.sayOnce('There was an error refreshing the page');
             console.error(error);
           }
         },
@@ -175,6 +195,7 @@ import { toast as bulmaToast } from "bulma-toast";
         },
 
         async execute() {
+          if (this.isExecuting) return;
           if (this.facts.length && this.facts.filter((fact) => !fact.value).length) {
             this.toast('Fact values cannot be empty!', false);
             return;
@@ -186,6 +207,7 @@ import { toast as bulmaToast } from "bulma-toast";
             obfuscator: this.selectedObfuscator
           };
 
+          this.isExecuting = true;
           try {
             await this.$api.post(`/api/v2/agents/${encodeURIComponent(this.selectedAgentPaw)}/links`, requestBody);
             this.showRunModal = false;
@@ -194,6 +216,8 @@ import { toast as bulmaToast } from "bulma-toast";
           } catch (error) {
             this.toast(error.response?.data?.error || 'There was an error executing the ability', false);
             console.error(error);
+          } finally {
+            this.isExecuting = false;
           }
         },
 
@@ -367,7 +391,7 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
                                         .control
                                             input.input.is-small.is-fullwidth(v-model="fact.value" placeholder="Enter a value...")
 
-                    button.button.is-small.is-primary.is-fullwidth(@click="execute()") Execute
+                    button.button.is-small.is-primary.is-fullwidth(@click="execute()" :disabled="isExecuting") Execute
 
         footer.modal-card-foot
             nav.level

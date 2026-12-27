@@ -10,20 +10,22 @@ PAGE = Path(__file__).resolve().parents[1] / 'gui' / 'views' / 'access.vue'
 
 # Stands in for the browser. Asks the server at `address`; without one each request is refused or gets an empty list.
 # Prints for each method that ran what it asked, its messages, what the page knows afterwards and the texts that it then shows.
+# `calls`: with [2, 1] a method is called twice at once, and once more after the answer. `rounds`: between two of them the page waits, and it is
+# left after the last one. In a round with an x every request is refused.
 RUN = r"""
-const { page, state, only, input, refuses, address, headers } = JSON.parse(process.argv[1]);
+const { page, state, only, input, refuses, address, headers, calls = [1], rounds = '' } = JSON.parse(process.argv[1]);
 const text = require('fs').readFileSync(page, 'utf8'), template = text.match(/<template lang="pug">([\s\S]*)<\/template>/)[1];
 const script = text.match(/<script>([\s\S]*?)<\/script>/)[1]
   .replace(/import\s*{([^}]*)}\s*from[^;]*;/g, (_, names) => `const {${names.replace(/ as /g, ': ')}} = imported;`)
   .replace('export default', 'return');
-let asked, shown, waiting = 0;
+let asked, shown, left, waiting = 0;
 globalThis.document = { createTextNode: (text) => ({ text }) };
 console.error = () => {};
 process.on('unhandledRejection', () => {});
 const imported = { toast: ({ message }) => shown.push(message.text ?? message), b64DecodeUnicode: (text) => Buffer.from(text, 'base64').toString() };
 const component = new Function('imported', script)(new Proxy(imported, { get: (known, name) => known[name] ?? (() => '') }));
 const answer = async (method, path, body) => {
-  if (refuses) throw new Error('refused');
+  if (left[0] === 'x' || refuses) throw new Error('refused');
   if (!address) return { data: [] };
   const response = await fetch(address + path, { method, headers, body: JSON.stringify(body) });
   const data = await response.json();
@@ -45,14 +47,19 @@ const readTexts = (self) => [
   ...[...template.matchAll(/v-text="([^"]*)"/g)].flatMap(([, code]) => read(code, self)),
   ...[...template.matchAll(LOOP)].flatMap(([, name, list, code]) => read(list, self).flat().flatMap((entry) => read(code, self, { [name]: entry }))),
 ];
+const answered = async () => { do await new Promise((done) => setTimeout(done)); while (waiting); };
 (async () => {
   const methods = {};
   for (const name of only ? [only] : Object.keys(component.methods)) {
-    asked = []; shown = [];
-    const self = { ...component.data(), ...state, $refs: {}, $api };
+    asked = []; shown = []; left = [...rounds];
+    const self = { ...component.data(), ...state, $refs: new Proxy({}, { get: () => (left.length ? {} : undefined) }), $api };
     for (const [key, method] of Object.entries(component.methods)) self[key] = method.bind(self);
-    try { await self[name](input ?? { id: 'x', paw: 'x', command: '' }); } catch { /* a method that needs something else */ }
-    do await new Promise((done) => setTimeout(done)); while (waiting);
+    self.sleep = async () => { await answered(); left.shift(); };
+    for (const atOnce of calls) {
+      // A method that needs something else fails, and that is no matter here
+      await Promise.allSettled(Array.from({ length: atOnce }, async () => self[name](input ?? { id: 'x', paw: 'x', command: '' })));
+      await answered();
+    }
     methods[name] = { asked, shown, texts: readTexts(self), state: Object.fromEntries(Object.keys(component.data()).map((key) => [key, self[key]])) };
   }
   console.log(JSON.stringify(methods));
