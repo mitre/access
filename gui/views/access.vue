@@ -1,6 +1,7 @@
 <script>
 import { b64DecodeUnicode } from "@/utils/utils";
 import { toast as bulmaToast } from "bulma-toast";
+import { useDialog } from "@/utils/dialog";
     export default {
       inject: ["$api"],
       data() {
@@ -59,6 +60,9 @@ import { toast as bulmaToast } from "bulma-toast";
         };
       },
       created() {
+        const page = this;
+        useDialog({ get value() { return page.$refs.outputWindow; } }, () => this.showOutputModal, () => { this.showOutputModal = false; });
+        useDialog({ get value() { return page.$refs.runWindow; } }, () => this.showRunModal, () => { this.showRunModal = false; });
         this.initPage();
       },
       methods: {
@@ -243,7 +247,7 @@ div(ref="headerAccess")
 // AGENT SELECTION
 
 div.mb-6
-    form
+    form(@submit.prevent)
         #select-agent.field.has-addons
             label.label.mr-5 Select an agent
             .control.is-expanded
@@ -292,7 +296,7 @@ div(v-show="selectedAgentPaw && links.length")
 
 div.modal(v-bind:class="{ 'is-active': showOutputModal }")
     .modal-background(@click="showOutputModal = false")
-    .modal-card.wide
+    .modal-card.wide(ref="outputWindow" role="dialog" aria-modal="true" aria-label="Link Output")
         header.modal-card-head
             p.modal-card-title Link Output
         section.modal-card-body
@@ -311,12 +315,12 @@ div.modal(v-bind:class="{ 'is-active': showOutputModal }")
 
 div.modal(v-bind:class="{ 'is-active': showRunModal }")
     .modal-background(@click="showRunModal = false")
-    .modal-card
+    .modal-card(ref="runWindow" role="dialog" aria-modal="true" aria-label="Run an Ability")
         header.modal-card-head
             p.modal-card-title Run an Ability
         section.modal-card-body
             p.has-text-centered Select an Ability
-            form
+            form(@submit.prevent)
                 .field.is-horizontal
                     .field-label.is-small
                         label.label
@@ -328,8 +332,8 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
                                 input.input.is-small(v-model="searchQuery" placeholder="Search for an ability..." v-on:keyup="searchForAbility()")
                                 .search-results
                                     template(v-for="result in searchResults", :key="result.ability_id")
-                                        p(@click="selectAbility(result.ability_id)" v-text="result.name")
-            form
+                                        p(role="button" tabindex="0" @click="selectAbility(result.ability_id)" @keydown.enter.prevent="selectAbility(result.ability_id)" @keydown.space.prevent="selectAbility(result.ability_id)" v-text="result.name")
+            form(@submit.prevent)
                 .field.is-horizontal
                     .field-label.is-small
                         label.label Tactic
@@ -368,7 +372,7 @@ div.modal(v-bind:class="{ 'is-active': showRunModal }")
                     h3 {{ selectedAbility.name }}
                     p {{ selectedAbility.description }}
 
-                    form.mb-4
+                    form.mb-4(@submit.prevent)
                         .field.is-horizontal
                             .field-label.is-small
                                 label.label Obfuscator
