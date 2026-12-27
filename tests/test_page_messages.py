@@ -44,3 +44,16 @@ async def test_page_lists_the_techniques_and_abilities_of_the_chosen_tactic():
     texts = (await run_methods(state=state, only='searchForAbility'))['searchForAbility']['texts']
     assert texts.count('T1 | Technique one') == 1
     assert [text for text in texts if text in ('of the tactic', 'of another')] == ['of the tactic']
+
+
+@needs_node
+async def test_a_choice_keeps_the_kind_of_every_value():
+    """A text that becomes a list breaks the next use of its field. Runs each method and compares what the page knows before and after."""
+    ability = dict(ability_id='x', name='x', tactic='x', technique_id='x', executors=[dict(command='#{a.b}', platform='x')])
+    kept = dict(abilities=[ability], filteredAbilities=[ability], searchQuery='x')
+    start = {}
+    for name, method in (await run_methods(state=kept, input='x')).items():
+        for field, value in method['state'].items():
+            start.setdefault(field, type(value))
+            assert type(value) is start[field] or value is None, f'{name} makes {field} a {type(value).__name__}'
+    assert len(start) >= 15

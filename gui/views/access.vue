@@ -150,7 +150,7 @@ import { toast as bulmaToast } from "bulma-toast";
         },
 
         selectAbility(id) {
-          this.searchQuery = [];
+          this.searchQuery = '';
           this.searchResults = [];
           this.selectedAbility = this.abilities.find((ability) => ability.ability_id === id);
           this.selectedTactic = this.selectedAbility.tactic;
