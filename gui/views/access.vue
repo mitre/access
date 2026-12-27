@@ -443,6 +443,11 @@ td:nth-child(2) {
     max-width: none;
     overflow-wrap: anywhere;
 }
+/* The label can be the name of a fact, which needs more room than an ordinary word */
+.field-label.is-small {
+    flex-grow: 2;
+    font-size: var(--size-letter-small);
+}
 .field .label,
 .content :is(h3, p),
 .search-results p {
