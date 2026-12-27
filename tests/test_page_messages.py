@@ -1,4 +1,5 @@
 """What the page tells the user, above all what became of a request. Runs the methods of the page with node."""
+import base64
 import re
 
 from .pages import PAGE, needs_node, run_methods
@@ -80,6 +81,18 @@ async def test_page_starts_again_when_the_server_answers():
     assert len(answered['asked']) == len({path for _, path in answered['asked']}) >= 3, 'once for each list'
     assert late['asked'][-len(answered['asked']):] == answered['asked'], 'it asks for every list again'
 
+    slow = (await run_methods(only='initPage', rounds='.' * 40, isLate=True))['initPage']
+    assert len(slow['asked']) > len(answered['asked']) and slow['twice'] == 0, 'an older answer could lack the agent that somebody has chosen since'
+
     away = await open_page('.xxx.xx.')
     assert away['shown'] == ['There was an error refreshing the page'] * 2
     assert len(away['asked']) == len(answered['asked']) + 7
+
+
+@needs_node
+async def test_the_last_choice_counts():
+    """Somebody presses one thing and then another, and the answer about the first comes last. Runs each method."""
+    pressed = [dict(id=name, paw=name, command=base64.b64encode(name.encode()).decode()) for name in ('first', 'second')]
+    in_order, late = [await run_methods(inputs=pressed, isLate=is_late) for is_late in (False, True)]
+    assert late['showOutput']['state']['outputCommand'] == 'second'
+    assert [name for name, method in in_order.items() if method['state'] != late[name]['state']] == []

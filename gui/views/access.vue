@@ -50,6 +50,7 @@ import { useDialog } from "@/utils/dialog";
           searchResults: [],
           // Modals
           showOutputModal: false,
+          outputLinkId: '',
           outputCommand: '',
           outputResult: '',
           showRunModal: false,
@@ -73,7 +74,7 @@ import { useDialog } from "@/utils/dialog";
             if (!this.$refs.headerAccess) return; // somebody has left the page
             // After a failure at the start, the page asks for everything again
             if (this.isIncomplete) await this.readLists();
-            else this.refreshAgents();
+            else await this.refreshAgents(); // one question after the other: an older answer could lack the agent that somebody has chosen since
           }
         },
 
@@ -146,7 +147,9 @@ import { useDialog } from "@/utils/dialog";
         },
 
         showOutput(link) {
+          this.outputLinkId = link.id;
           this.$api.get(`/api/v2/agents/${encodeURIComponent(link.paw)}/links/${encodeURIComponent(link.id)}/result`).then((data) => {
+            if (link.id !== this.outputLinkId) return; // a late answer: somebody has asked for another output since
             this.outputCommand = b64DecodeUnicode(link.command);
             try {
               this.outputResult = JSON.parse(b64DecodeUnicode(data.data.result));
