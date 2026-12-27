@@ -1,7 +1,7 @@
 """The page tells the user what became of a request. Runs the methods of the page with node."""
 import re
 
-from plugins.access.tests.pages import PAGE, needs_node, run_methods
+from .pages import PAGE, needs_node, run_methods
 
 
 @needs_node
