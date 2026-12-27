@@ -77,6 +77,7 @@ async def test_page_starts_again_when_the_server_answers():
 
     answered, late = await open_page('.'), await open_page('xxx.')
     assert (answered['shown'], len(late['shown'])) == ([], 1)
+    assert len(answered['asked']) == len({path for _, path in answered['asked']}) >= 3, 'once for each list'
     assert late['asked'][-len(answered['asked']):] == answered['asked'], 'it asks for every list again'
 
     away = await open_page('.xxx.xx.')

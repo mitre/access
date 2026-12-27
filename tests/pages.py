@@ -55,6 +55,7 @@ const answered = async () => { do await new Promise((done) => setTimeout(done));
     const self = { ...component.data(), ...state, $refs: new Proxy({}, { get: () => (left.length ? {} : undefined) }), $api };
     for (const [key, method] of Object.entries(component.methods)) self[key] = method.bind(self);
     self.sleep = async () => { await answered(); left.shift(); };
+    Object.preventExtensions(self); // the page draws anew only for what is in its data from the start
     for (const atOnce of calls) {
       // A method that needs something else fails, and that is no matter here
       await Promise.allSettled(Array.from({ length: atOnce }, async () => self[name](input ?? { id: 'x', paw: 'x', command: '' })));
