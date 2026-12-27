@@ -60,8 +60,9 @@ async def _names_of(core, address):
 class TestPage:
 
     async def test_agent_gets_the_command_and_the_page_shows_its_output(self, core):
-        asked, shown, state = await _use_page(core, 'execute')
+        asked, shown, state = await _use_page(core, 'execute', showRunModal=True)
         assert (asked, shown) == ([['POST', '/api/v2/agents/blue-agent/links'], ['GET', '/api/v2/agents']], ['Executed ability'])
+        assert not state['showRunModal']
         links = await _links(core)
         assert {paw: len(of_agent) for paw, of_agent in links.items()} == {'blue-agent': 1, 'red-agent': 0, 'blue-linux-agent': 0}
         link, = links['blue-agent']
@@ -87,8 +88,8 @@ class TestPage:
     ], ids=['agent-of-other-access', 'ability-of-other-access', 'agent-without-executor', 'agent-not-found', 'ability-not-found',
             'obfuscator-not-found', 'obfuscator-empty', 'no-obfuscator', 'value-missing'])
     async def test_page_says_why_no_agent_gets_a_command(self, core, chosen, reason):
-        _, (message,), _ = await _use_page(core, 'execute', **chosen)
-        assert reason in message
+        _, (message,), state = await _use_page(core, 'execute', showRunModal=True, **chosen)
+        assert reason in message and state['showRunModal']
         assert not any((await _links(core)).values())
 
     async def test_the_facts_fill_in_the_command(self, core):
@@ -119,6 +120,8 @@ class TestRoutes:
             assert (status, sorted(ability['ability_id'] for ability in abilities)) == (200, expected)
         status, ability = await core.ask('POST', '/api/v2/plugins/access/executor', TEAM, json=KNOWN)
         assert (status, ability['ability_id'], [executor['command'] for executor in ability['executors']]) == (200, KNOWN['ability_id'], ['whoami'])
+        stored, = await core.services['data_svc'].locate('abilities', match=dict(ability_id=KNOWN['ability_id']))
+        assert [executor.command for executor in stored.executors] == ['whoami', 'ver']
 
     async def test_every_route_answers_a_name_that_nobody_has(self, core):
         """Each route of the plugin tells the caller, instead of failing, when one of the names in the request is unknown. The answer is the same
