@@ -10,6 +10,7 @@ live = ('on', 'off', 'reload')
 
 
 async def enable(services):
+    """Add the two routes of the Access page to the server. services holds the services of Caldera by name."""
     access_api = AccessApi(services=services)
     app = services.get('app_svc').application
     app.router.add_route('POST', '/api/v2/plugins/access/abilities', access_api.abilities)
