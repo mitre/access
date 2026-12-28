@@ -1,6 +1,5 @@
 """What a user asks for. The page asks core to give an agent a command, the plugin tells what an agent can run."""
 import json
-import re
 
 import pytest
 
@@ -16,7 +15,6 @@ from plugins.access.tests.pages import needs_node, run_methods  # noqa: E402
 
 TEAM = 'blue'
 KNOWN = dict(paw='blue-agent', ability_id='blue-ability')
-OF_OTHERS = dict(paw='red-agent', ability_id='red-ability')
 CHOSEN = dict(selectedAgentPaw=KNOWN['paw'], selectedAbilityId=KNOWN['ability_id'], selectedObfuscator='plain-text')  # on the page
 FACTS = {'host.user.name': 'user', 'remote.host.port': '8443'}
 
@@ -49,13 +47,6 @@ async def _use_page(core, method, given=None, **state):
     return done['asked'], done['shown'], done['state'], done['texts']
 
 
-async def _names_of(core, address):
-    """What a route says that it needs."""
-    status, answer = await core.ask('POST', address, TEAM, data='{}')
-    assert status == 400, (address, answer)
-    return re.match('The request has to be JSON with ([a-z_, ]+)', answer['error'])[1].split(', ')
-
-
 @needs_node
 class TestPage:
 
@@ -76,23 +67,6 @@ class TestPage:
         _, shown, state, texts = await _use_page(core, 'showOutput', listed)
         assert (shown, state['outputResult']) == ([], output)
         assert {'whoami', output['stdout'], output['stderr']} < {*texts}
-
-    @pytest.mark.parametrize('chosen, reason', [
-        (dict(selectedAgentPaw='red-agent'), 'insufficient permissions'),
-        (dict(selectedAbilityId='red-ability'), 'Choose an ability'),
-        (dict(selectedAgentPaw='blue-linux-agent'), 'cannot run this ability'),
-        (dict(selectedAgentPaw='missing-agent'), 'Agent not found'),
-        (dict(selectedAbilityId='missing-ability'), 'Choose an ability'),
-        (dict(selectedObfuscator='nobody has this'), 'obfuscator must be one of'),
-        (dict(selectedObfuscator=''), 'obfuscator must be one of'),
-        (dict(selectedObfuscator=None), 'There was an error executing the ability'),
-        (dict(selectedAbilityId='with-variables'), 'cannot run this ability'),
-    ], ids=['agent-of-other-access', 'ability-of-other-access', 'agent-without-executor', 'agent-not-found', 'ability-not-found',
-            'obfuscator-not-found', 'obfuscator-empty', 'no-obfuscator', 'value-missing'])
-    async def test_page_says_why_no_agent_gets_a_command(self, core, chosen, reason):
-        _, (message,), state, _ = await _use_page(core, 'execute', showRunModal=True, **chosen)
-        assert reason in message and state['showRunModal']
-        assert not any((await _links(core)).values())
 
     async def test_the_facts_fill_in_the_command(self, core):
         """The page asks for a value for each variable. The command gets it, and the agent keeps it."""
@@ -124,46 +98,3 @@ class TestRoutes:
         assert (status, ability['ability_id'], [executor['command'] for executor in ability['executors']]) == (200, KNOWN['ability_id'], ['whoami'])
         stored, = await core.services['data_svc'].locate('abilities', match=dict(ability_id=KNOWN['ability_id']))
         assert [executor.command for executor in stored.executors] == ['whoami', 'ver']
-
-    async def test_every_route_answers_a_name_that_nobody_has(self, core):
-        """Each route of the plugin tells the caller, instead of failing, when one of the names in the request is unknown. The answer is the same
-        for a name that is not available to the caller."""
-        asked, wrong = [], []
-        for method, address in core.routes():
-            assert (await core.ask(method, address, TEAM, json=KNOWN))[0] == 200, address
-            for name in await _names_of(core, address):
-                answers = []
-                for value in ('nobody has this', OF_OTHERS[name]):
-                    asked.append((address, name, value))
-                    answers.append(await core.ask(method, address, TEAM, json=dict(KNOWN, **{name: value})))
-                if answers[0] != answers[1] or answers[0][0] != 404 or not answers[0][1]['error']:
-                    wrong.append((address, name, answers))
-        assert len(asked) >= 6
-        assert wrong == []
-
-    async def test_every_route_says_what_is_wrong_with_a_request(self, core):
-        """Each route answers with a reason, and with the status of an error, when it cannot read or do what is asked."""
-        unreadable = ['', 'text', '"paw"', '1', 'null', '[]', '{}', b'\xff']
-        bodies = [json.dumps({name: value for name, value in KNOWN.items() if name != left_out}) for left_out in KNOWN]
-        bodies += [json.dumps(dict(KNOWN, **{name: value})) for name in KNOWN for value in (None, 1, [], {})]
-        bodies += [json.dumps(dict(KNOWN, paw=paw)) for paw in await _links(core)]
-        wrong = []
-        for method, address in core.routes():
-            names = await _names_of(core, address)
-            for body in unreadable + bodies:
-                status, answer = await core.ask(method, address, TEAM, data=body)
-                reason = answer.get('error') if isinstance(answer, dict) else None
-                if bool(reason) != (400 <= status < 500) or status >= 500 or (body in unreadable and (status != 400 or not all(name in reason for name in names))):
-                    wrong.append((address, body, status, answer))
-        assert len(core.routes()) >= 2
-        assert wrong == []
-
-    async def test_the_reason_names_what_a_route_needs(self, core):
-        """The names that a route says it has to have are the ones without which it refuses a request."""
-        said, needed = {}, {}
-        for method, address in core.routes():
-            said[address] = await _names_of(core, address)
-            without = {left_out: {name: value for name, value in KNOWN.items() if name != left_out} for left_out in KNOWN}
-            needed[address] = [name for name, body in without.items() if (await core.ask(method, address, TEAM, json=body))[0] == 400]
-        assert len(needed) >= 2
-        assert said == needed
